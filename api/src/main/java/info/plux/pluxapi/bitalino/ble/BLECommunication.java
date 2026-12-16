@@ -19,6 +19,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
 import android.util.Log;
+import android.Manifest;
+import android.content.pm.PackageManager;
 
 import info.plux.pluxapi.CommandArguments;
 import info.plux.pluxapi.bitalino.*;
@@ -110,8 +112,19 @@ public class BLECommunication extends BITalinoCommunication {
                 Log.i(TAG, mBluetoothDeviceAddress + " - Connected to GATT server.");
 
                 // Attempts to discover services after successful connection.
+                if (!hasBluetoothConnectPermission()) {
+                    Log.e(TAG, "Missing BLUETOOTH_CONNECT permission.");
+                    return;
+                }
 
-                Log.i(TAG, mBluetoothDeviceAddress + " - Attempting to start service discovery:" + mBluetoothGatt.discoverServices());
+                boolean discoveryStarted = gatt.discoverServices();
+                if (!discoveryStarted) {
+                    Log.e(TAG, "Failed to start service discovery.");
+                    gatt.disconnect();
+                    return;
+                }
+
+                Log.i(TAG, mBluetoothDeviceAddress + " - Attempting to start service discovery: " + discoveryStarted);
                 setLogAlarm(LOG_SEARCH_SERVICES, WAIT_TIME_1SECONDS);
                 setLogAlarm(LOG_CONNECTED, NOW);
 
@@ -250,7 +263,7 @@ public class BLECommunication extends BITalinoCommunication {
                 if (!action.equals("")) {
                     alarmIntent.putExtra(LOG_ALARM_EXTRA_ACTION, action);
                 }
-                PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, id, alarmIntent, PendingIntent.FLAG_ONE_SHOT);
+                PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, id, alarmIntent, PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE);
                 AlarmManager alarmManager = (AlarmManager) activityContext.getSystemService(Context.ALARM_SERVICE);
 
                 String payLoad = "";
@@ -337,6 +350,12 @@ public class BLECommunication extends BITalinoCommunication {
         init();
     }
 
+    private boolean hasBluetoothConnectPermission() {
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            activityContext.checkSelfPermission(
+                Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+}
 
     @Override
     public void init() {
@@ -628,6 +647,10 @@ public class BLECommunication extends BITalinoCommunication {
 
     @Override
     public boolean connect(String address) throws BITalinoException {
+        if (!hasBluetoothConnectPermission()) {
+            Log.e(TAG, "Missing BLUETOOTH_CONNECT permission");
+            return false;
+        }
         mBluetoothDeviceAddress = address;
 
         if (currentState.equals(States.DISCONNECTED) || currentState.equals(States.ENDED) || currentState.equals(States.NO_CONNECTION)) {
@@ -688,6 +711,11 @@ public class BLECommunication extends BITalinoCommunication {
             cancelLogAlarm(LOG_DATA_STREAM);
 
             closeReceivers();
+
+            if (!hasBluetoothConnectPermission()) {
+                Log.e(TAG, "Missing BLUETOOTH_CONNECT permission");
+                return;
+            }
 
             mBluetoothGatt.disconnect();
         } else {
@@ -837,7 +865,11 @@ public class BLECommunication extends BITalinoCommunication {
         if (mBluetoothGatt == null) {
             return;
         }
-        mBluetoothGatt.close();
+        if (hasBluetoothConnectPermission()) {
+            mBluetoothGatt.close();
+        } else {
+            Log.e(TAG, "Missing BLUETOOTH_CONNECT permission");
+        }
         mBluetoothGatt = null;
         Log.d(TAG, mBluetoothDeviceAddress + " - Close mBluetoothGatt.");
 
@@ -885,6 +917,10 @@ public class BLECommunication extends BITalinoCommunication {
      * @param characteristic Characteristic to act on.
      */
     private void setCharacteristicNotification(BluetoothGattCharacteristic characteristic) {
+        if (!hasBluetoothConnectPermission()) {
+            Log.e(TAG, "Missing BLUETOOTH_CONNECT permission");
+            return;
+        }
         if (mBluetoothAdapter == null || mBluetoothGatt == null) {
             Log.w(TAG, "BluetoothAdapter not initialized");
             return;
@@ -936,7 +972,10 @@ public class BLECommunication extends BITalinoCommunication {
      * @return
      */
     private boolean writeCharacteristic(BluetoothGattCharacteristic characteristic, byte[] msg) {
-
+        if (!hasBluetoothConnectPermission()) {
+            Log.e(TAG, "Missing BLUETOOTH_CONNECT permission");
+            return false;
+        }
         //check mBluetoothGatt is available
         if (mBluetoothGatt == null) {
             Log.e(TAG, "lost connection");
@@ -962,7 +1001,7 @@ public class BLECommunication extends BITalinoCommunication {
         Intent alarmIntent = new Intent(LOG_ALARM);
         alarmIntent.putExtra(LOG_ALARM_EXTRA_ID, id);
         alarmIntent.putExtra(LOG_ALARM_EXTRA_IDENTIFIER, mBluetoothDeviceAddress);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, id, alarmIntent, PendingIntent.FLAG_ONE_SHOT);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, id, alarmIntent, PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE);
         AlarmManager alarmManager = (AlarmManager) activityContext.getSystemService(Context.ALARM_SERVICE);
         alarmManager.set(AlarmManager.RTC_WAKEUP, Calendar.getInstance().getTimeInMillis() + intervalMillis, pendingIntent);
     }
@@ -972,7 +1011,7 @@ public class BLECommunication extends BITalinoCommunication {
         alarmIntent.putExtra(LOG_ALARM_EXTRA_ID, LOG_ENABLE_COMMANDS);
         alarmIntent.putExtra(LOG_ALARM_EXTRA_IDENTIFIER, mBluetoothDeviceAddress);
         alarmIntent.putExtra(LOG_ALARM_EXTRA_ACTION, commandsAction);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, LOG_ENABLE_COMMANDS, alarmIntent, PendingIntent.FLAG_ONE_SHOT);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, LOG_ENABLE_COMMANDS, alarmIntent, PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE);
         AlarmManager alarmManager = (AlarmManager) activityContext.getSystemService(Context.ALARM_SERVICE);
         alarmManager.set(AlarmManager.RTC_WAKEUP, Calendar.getInstance().getTimeInMillis() + WAIT_TIME_1SECONDS, pendingIntent);
     }
@@ -980,7 +1019,7 @@ public class BLECommunication extends BITalinoCommunication {
     private void cancelLogAlarm(int id) {
         AlarmManager alarmManager = (AlarmManager) activityContext.getSystemService(Context.ALARM_SERVICE);
         Intent alarmIntent = new Intent(LOG_ALARM);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, id, alarmIntent, PendingIntent.FLAG_ONE_SHOT);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(activityContext, id, alarmIntent, PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE);
 
         alarmManager.cancel(pendingIntent);
     }

@@ -64,3 +64,7 @@ crashlytics-build.properties if you remove the above rule, at least ignore the f
 /gradle.properties
 /classes/
 /gen/
+
+# Local editor / IDE caches
+.vscode/
+.idea/caches/

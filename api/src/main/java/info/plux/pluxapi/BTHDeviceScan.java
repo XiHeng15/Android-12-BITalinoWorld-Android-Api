@@ -15,6 +15,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.Manifest;
+import android.os.Build;
+import android.content.pm.PackageManager;
 import android.util.Log;
 
 import java.util.Set;
@@ -43,7 +46,11 @@ public class BTHDeviceScan {
 
                     BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                     int rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI,Short.MIN_VALUE);
-
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activityContext.checkSelfPermission(
+                        Manifest.permission.BLUETOOTH_CONNECT)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    return;
+                    }
                     Log.d(TAG, "device found: " + device.getName() + " - " + device.getAddress());
 
 
@@ -65,6 +72,12 @@ public class BTHDeviceScan {
 
 
     public void getPairedDevices() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activityContext.checkSelfPermission(
+            Manifest.permission.BLUETOOTH_CONNECT)
+            != PackageManager.PERMISSION_GRANTED) {
+            Log.e(TAG, "Missing BLUETOOTH_CONNECT permission");
+            return;
+        }
 
         // Get a set of currently paired devices
         Set<BluetoothDevice> pairedDevices = mBtAdapter.getBondedDevices();
@@ -85,6 +98,14 @@ public class BTHDeviceScan {
 
 
     public void stopScan() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activityContext.checkSelfPermission(
+            Manifest.permission.BLUETOOTH_SCAN)
+            != PackageManager.PERMISSION_GRANTED) {
+
+            Log.e(TAG, "Missing BLUETOOTH_SCAN permission");
+            return;
+        }
+
         // Make sure we're not doing discovery anymore
         if (mBtAdapter != null) {
             mBtAdapter.cancelDiscovery();
@@ -92,15 +113,22 @@ public class BTHDeviceScan {
     }
 
     public void doDiscovery() {
-
-        // If we're already discovering, STOP it
-        if (mBtAdapter.isDiscovering()) {
-            mBtAdapter.cancelDiscovery();
-        }
-
-        // Request discover from BluetoothAdapter
-        mBtAdapter.startDiscovery();
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            activityContext.checkSelfPermission(
+                Manifest.permission.BLUETOOTH_SCAN)
+                != PackageManager.PERMISSION_GRANTED) {
+        Log.e(TAG, "Missing BLUETOOTH_SCAN permission");
+        return;
     }
+
+    if (mBtAdapter.isDiscovering()) {
+        mBtAdapter.cancelDiscovery();
+    }
+
+    if (!mBtAdapter.startDiscovery()) {
+        Log.e(TAG, "Bluetooth discovery failed");
+    }
+}
 
     public static boolean testPLUXDevice(String name, String address) {
         if (name != null) {

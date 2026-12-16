@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
+<ScrollView
         xmlns:android="http://schemas.android.com/apk/res/android"
-        xmlns:tools="http://schemas.android.com/tools"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" android:background="@android:color/background_light"
+        android:layout_height="match_parent" android:background="@android:color/background_light">
+<LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical">
 
     <LinearLayout
@@ -88,6 +90,14 @@
                     android:id="@+id/stop_button" android:layout_weight="1"/>
         </LinearLayout>
     </LinearLayout>
+    <info.plux.pluxapi.sampleapp.SignalGraphView
+            android:id="@+id/signal_graph_view"
+            android:layout_width="match_parent"
+            android:layout_height="360dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:paddingLeft="4dp"
+            android:paddingRight="4dp"/>
     <LinearLayout
             android:orientation="vertical"
             android:layout_width="match_parent"
@@ -151,13 +161,14 @@
             <Button android:layout_width="110dp" android:layout_height="wrap_content" android:text="PWM"
                     android:id="@+id/pwm_button"/>
         </LinearLayout>
-        <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:text="Results:"
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Results:"
                   android:layout_weight="1" android:textSize="16dp"
                   android:gravity="center_vertical" android:paddingLeft="10dp" android:textColor="@android:color/black"
                   android:textStyle="bold"/>
-        <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:text="..."
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="..."
                   android:id="@+id/results_text_view" android:layout_weight="1" android:textSize="16dp"
                   android:gravity="center_vertical" android:paddingLeft="10dp"
                   android:textColor="@color/material_grey_600" android:textStyle="italic"/>
     </LinearLayout>
 </LinearLayout>
+</ScrollView>

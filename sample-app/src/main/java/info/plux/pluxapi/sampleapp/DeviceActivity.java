@@ -63,6 +63,11 @@ public class DeviceActivity extends Activity implements OnBITalinoDataAvailable,
     private SeekBar pwmSeekBar;
     private Button pwmButton;
     private TextView resultsTextView;
+    private SignalGraphView signalGraphView;
+
+    // Samples per second requested from the device (1, 10, 100 or 1000).
+    private static final int SAMPLE_RATE = 100;
+    private static final int GRAPH_SECONDS = 5;
 
     private boolean isDigital1RadioButtonChecked = false;
     private boolean isDigital2RadioButtonChecked = false;
@@ -95,10 +100,9 @@ public class DeviceActivity extends Activity implements OnBITalinoDataAvailable,
                 Bundle bundle = msg.getData();
                 BITalinoFrame frame = bundle.getParcelable(FRAME);
 
-                Log.d(TAG, frame.toString());
-
                 if (frame != null) { //BITalino
-                    resultsTextView.setText(frame.toString());
+                    Log.d(TAG, frame.toString());
+                    showFrame(frame);
                 }
             }
         };
@@ -167,6 +171,13 @@ public class DeviceActivity extends Activity implements OnBITalinoDataAvailable,
         pwmSeekBar = (SeekBar) findViewById(R.id.pwm_seek_bar);
         pwmButton = (Button) findViewById(R.id.pwm_button);
         resultsTextView = (TextView) findViewById(R.id.results_text_view);
+        signalGraphView = (SignalGraphView) findViewById(R.id.signal_graph_view);
+        signalGraphView.setCapacity(SAMPLE_RATE * GRAPH_SECONDS);
+    }
+
+    private void showFrame(BITalinoFrame frame) {
+        resultsTextView.setText(frame.toString());
+        signalGraphView.addSample(frame.getAnalogArray());
     }
 
     private void setUIElements() {
@@ -234,7 +245,7 @@ public class DeviceActivity extends Activity implements OnBITalinoDataAvailable,
                     Parcelable parcelable = intent.getParcelableExtra(EXTRA_DATA);
                     if (parcelable.getClass().equals(BITalinoFrame.class)) { //BITalino
                         BITalinoFrame frame = (BITalinoFrame) parcelable;
-                        resultsTextView.setText(frame.toString());
+                        showFrame(frame);
                     }
                 }
             } else if (ACTION_COMMAND_REPLY.equals(action)) {
@@ -314,7 +325,8 @@ public class DeviceActivity extends Activity implements OnBITalinoDataAvailable,
 //                }
         } else if (view.getId() == R.id.start_button) {
             try {
-                bitalino.start(new int[]{0, 1, 2, 3, 4, 5}, 1);
+                signalGraphView.clear();
+                bitalino.start(new int[]{0, 1, 2, 3, 4, 5}, SAMPLE_RATE);
             } catch (BITalinoException e) {
                 e.printStackTrace();
             }

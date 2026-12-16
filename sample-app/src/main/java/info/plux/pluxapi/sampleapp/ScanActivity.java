@@ -10,9 +10,7 @@
 package info.plux.pluxapi.sampleapp;
 
 import android.Manifest;
-import android.annotation.TargetApi;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.ListActivity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -22,7 +20,6 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
-import android.util.Log;
 import android.view.*;
 import android.widget.BaseAdapter;
 import android.widget.ListView;
@@ -34,10 +31,8 @@ import info.plux.pluxapi.Constants;
 
 import java.util.ArrayList;
 
-import static android.Manifest.permission.ACCESS_COARSE_LOCATION;
 
 public class ScanActivity extends ListActivity {
-    private String TAG = getClass().getSimpleName();
 
     private DeviceListAdapter deviceListAdapter;
     private BluetoothAdapter mBluetoothAdapter;
@@ -48,7 +43,7 @@ public class ScanActivity extends ListActivity {
     private boolean isScanDevicesUpdateReceiverRegistered = false;
 
     private static final int REQUEST_ENABLE_BT = 1;
-    private static final int PERMISSION_REQUEST_COARSE_LOCATION = 2;
+    private static final int REQUEST_SCAN_PERMISSIONS = 2;
 
     // Stops scanning after 10 seconds.
     private static final long SCAN_PERIOD = 10000;
@@ -78,9 +73,13 @@ public class ScanActivity extends ListActivity {
             return;
         }
 
-        permissionCheck();
-
-        bthDeviceScan = new BTHDeviceScan(this);
+        deviceListAdapter = new DeviceListAdapter();
+        setListAdapter(deviceListAdapter);
+        registerReceiver(scanDevicesUpdateReceiver, new IntentFilter(Constants.ACTION_MESSAGE_SCAN));
+        isScanDevicesUpdateReceiverRegistered = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !hasScanPermissions()) {
+            requestPermissions(scanPermissions(), REQUEST_SCAN_PERMISSIONS);
+        }
     }
 
     @Override
@@ -113,22 +112,9 @@ public class ScanActivity extends ListActivity {
     protected void onResume() {
         super.onResume();
 
-        registerReceiver(scanDevicesUpdateReceiver, new IntentFilter(Constants.ACTION_MESSAGE_SCAN));
-        isScanDevicesUpdateReceiverRegistered = true;
-
-        // Ensures Bluetooth is enabled on the device.  If Bluetooth is not currently enabled,
-        // fire an intent to display a dialog asking the user to grant permission to enable it.
-        if (!mBluetoothAdapter.isEnabled()) {
-            if (!mBluetoothAdapter.isEnabled()) {
-                Intent enableBtIntent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
-                startActivityForResult(enableBtIntent, REQUEST_ENABLE_BT);
-            }
+        if (!isFinishing() && hasScanPermissions()) {
+            scanDevice(true);
         }
-
-        // Initializes list view adapter.
-        deviceListAdapter = new DeviceListAdapter();
-        setListAdapter(deviceListAdapter);
-        scanDevice(true);
     }
 
     @Override
@@ -143,22 +129,10 @@ public class ScanActivity extends ListActivity {
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        if (requestCode == PERMISSION_REQUEST_COARSE_LOCATION) {
-            if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                Log.d(TAG, "coarse location permission granted");
-            } else {
-                final AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                        .setTitle(getString(R.string.permission_denied_dialog_title))
-                        .setMessage(getString(R.string.permission_denied_dialog_message))
-                        .setPositiveButton(getString(R.string.permission_denied_dialog_positive_button), null)
-                        .setOnDismissListener(new DialogInterface.OnDismissListener() {
-                            @Override
-                            public void onDismiss(DialogInterface dialogInterface) {
-
-                            }
-                        });
-                builder.show();
-            }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        // onResume starts discovery after the system permission dialog closes.
+        if (requestCode == REQUEST_SCAN_PERMISSIONS && !hasScanPermissions()) {
+            Toast.makeText(this, R.string.permission_denied_dialog_message, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -166,7 +140,7 @@ public class ScanActivity extends ListActivity {
     protected void onPause() {
         super.onPause();
         scanDevice(false);
-        deviceListAdapter.clear();
+        if (deviceListAdapter != null) deviceListAdapter.clear();
     }
 
     @Override
@@ -188,30 +162,32 @@ public class ScanActivity extends ListActivity {
         if (device == null) return;
         final Intent intent = new Intent(this, DeviceActivity.class);
         intent.putExtra(DeviceActivity.EXTRA_DEVICE, device);
-        if (mScanning) {
-            bthDeviceScan.stopScan();
-            mScanning = false;
-        }
+        scanDevice(false);
         startActivity(intent);
     }
 
-    private void scanDevice(final boolean enable) {
-        if (enable) {
-            // Stops scanning after a pre-defined scan period.
-            mHandler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    mScanning = false;
-                    bthDeviceScan.stopScan();
-                    invalidateOptionsMenu();
-                }
-            }, SCAN_PERIOD);
+    private final Runnable stopDiscovery = () -> scanDevice(false);
 
+    private void scanDevice(boolean enable) {
+        if (enable) {
+            if (mScanning) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !hasScanPermissions()) {
+                requestPermissions(scanPermissions(), REQUEST_SCAN_PERMISSIONS);
+                return;
+            }
+            if (!mBluetoothAdapter.isEnabled()) {
+                startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE_BT);
+                return;
+            }
+            if (bthDeviceScan == null) bthDeviceScan = new BTHDeviceScan(this);
             mScanning = true;
             bthDeviceScan.doDiscovery();
+            mHandler.postDelayed(stopDiscovery, SCAN_PERIOD);
         } else {
+            if (!mScanning) return;
+            mHandler.removeCallbacks(stopDiscovery);
             mScanning = false;
-            bthDeviceScan.stopScan();
+            if (hasScanPermissions()) bthDeviceScan.stopScan();
         }
         invalidateOptionsMenu();
     }
@@ -221,7 +197,7 @@ public class ScanActivity extends ListActivity {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
 
-            if (action.equals(Constants.ACTION_MESSAGE_SCAN)) {
+            if (mScanning && Constants.ACTION_MESSAGE_SCAN.equals(action)) {
                 BluetoothDevice bluetoothDevice = intent.getParcelableExtra(Constants.EXTRA_DEVICE_SCAN);
 
                 if (bluetoothDevice != null) {
@@ -233,24 +209,21 @@ public class ScanActivity extends ListActivity {
     };
 
 
-    private void permissionCheck() {
+    private String[] scanPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT};
+        }
+        return new String[]{Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? Manifest.permission.ACCESS_FINE_LOCATION : Manifest.permission.ACCESS_COARSE_LOCATION};
+    }
+
+    private boolean hasScanPermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            //Android Marshmallow and above permission check
-            if (this.checkSelfPermission(ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                final AlertDialog.Builder builder = new AlertDialog.Builder(this);
-                builder.setTitle(getString(R.string.permission_check_dialog_title))
-                        .setMessage(getString(R.string.permission_check_dialog_message))
-                        .setPositiveButton(getString(R.string.permission_check_dialog_positive_button), null)
-                        .setOnDismissListener(new DialogInterface.OnDismissListener() {
-                            @TargetApi(Build.VERSION_CODES.M)
-                            @Override
-                            public void onDismiss(DialogInterface dialogInterface) {
-                                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, PERMISSION_REQUEST_COARSE_LOCATION);
-                            }
-                        });
-                builder.show();
+            for (String permission : scanPermissions()) {
+                if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) return false;
             }
         }
+        return true;
     }
 
     // Adapter for holding devices found through scanning.

@@ -16,6 +16,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import info.plux.pluxapi.Constants;
+import android.Manifest;
+import android.os.Build;
+import android.content.pm.PackageManager;
+import android.util.Log;
 
 import java.util.Set;
 
@@ -72,12 +76,20 @@ public class BTHDeviceScan {
     }
 
 
-    protected void stopScan() {
-        // Make sure we're not doing discovery anymore
-        if (mBtAdapter != null) {
-            mBtAdapter.cancelDiscovery();
-        }
+    public void stopScan() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            activityContext.checkSelfPermission(
+                Manifest.permission.BLUETOOTH_SCAN)
+                != PackageManager.PERMISSION_GRANTED) {
+
+        Log.e(TAG, "Missing BLUETOOTH_SCAN permission");
+        return;
     }
+
+    if (mBtAdapter != null) {
+        mBtAdapter.cancelDiscovery();
+    }
+}
 
     public void doDiscovery() {
 
